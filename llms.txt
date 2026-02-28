@@ -1,0 +1,28 @@
+# Engram
+
+> Claude Code plugin for semantic memory search over past sessions. Index every session automatically, search by meaning, resume instantly.
+
+Engram is a Claude Code plugin. It hooks into SessionEnd to auto-index transcripts using local ONNX embeddings (Xenova/gte-base, 768-dim) and claude -p for summarization. Sessions are stored in ~/.engram/index.db (SQLite + sqlite-vec). Users search with `engram recall "query"` or `/engram:find "query"` inside Claude Code.
+
+## Install and usage
+
+- Install: `git clone`, `cd plugin`, `npm install`, `claude --plugin-dir ./plugin`
+- Index existing sessions: `node bin/engram.js index`
+- Search: `node bin/engram.js recall "caching discussion"`
+- Resume: `claude --resume <session-id>`
+- Inside Claude Code: `/engram:find "query"`
+
+## Key files
+
+- [README](https://github.com/anthropics/engram/blob/main/README.md): Full documentation with install, CLI reference, architecture
+- [CLAUDE.md](https://github.com/anthropics/engram/blob/main/CLAUDE.md): AI agent instructions for working with this codebase
+- [plugin/scripts/db.js](https://github.com/anthropics/engram/blob/main/plugin/scripts/db.js): SQLite + sqlite-vec schema and query helpers
+- [plugin/scripts/indexer.js](https://github.com/anthropics/engram/blob/main/plugin/scripts/indexer.js): JSONL parser, summarizer, embedder
+- [plugin/scripts/search.js](https://github.com/anthropics/engram/blob/main/plugin/scripts/search.js): KNN search and result formatter
+- [plugin/bin/engram.js](https://github.com/anthropics/engram/blob/main/plugin/bin/engram.js): CLI entry point (recall, index, stats)
+- [plugin/hooks/session-end.sh](https://github.com/anthropics/engram/blob/main/plugin/hooks/session-end.sh): SessionEnd hook script
+- [plugin/skills/find/SKILL.md](https://github.com/anthropics/engram/blob/main/plugin/skills/find/SKILL.md): /engram:find skill definition
+
+## Optional
+
+- [docs/PLAN.md](https://github.com/anthropics/engram/blob/main/docs/PLAN.md): Build plan, phase status, test coverage details

@@ -1,0 +1,11 @@
+{
+  "name": "engram",
+  "version": "0.1.0",
+  "description": "Memory for Claude Code. Semantic search over past sessions — find any conversation by meaning.",
+  "author": {
+    "name": "Santhosh J"
+  },
+  "license": "MIT",
+  "keywords": ["memory", "search", "sessions", "semantic", "embeddings", "recall"],
+  "hooks": "./hooks/hooks.json"
+}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync, existsSync, statSync, mkdirSync, rmSync } from "fs";
+import { readFileSync, existsSync, statSync, mkdirSync, rmSync, writeFileSync } from "fs";
 import { execFileSync } from "child_process";
 import { join, dirname } from "path";
 import { tmpdir } from "os";
@@ -126,8 +126,8 @@ describe("session-end.sh hook script", () => {
       env: { ...process.env, CLAUDE_PLUGIN_ROOT: PLUGIN_ROOT },
       timeout: 5000,
     });
-    // Script should exit 0 — no throw means success
-    expect(true).toBe(true);
+    // Script should exit 0 — execFileSync not throwing proves exit code 0
+    expect(result).toBeDefined();
   });
 
   it("handles empty stdin gracefully", () => {
@@ -157,6 +157,13 @@ describe("session-end.sh hook script", () => {
     const customDir = join(tmpdir(), `engram-hook-log-test-${Date.now()}`);
     mkdirSync(customDir, { recursive: true });
 
+    // Create a minimal fake plugin root with a stub indexer that exits immediately.
+    // This satisfies the CLAUDE_PLUGIN_ROOT validation (must be a real directory)
+    // while keeping the test fast (no model downloads or claude -p calls).
+    const fakePluginRoot = join(customDir, "fake-plugin");
+    mkdirSync(join(fakePluginRoot, "scripts"), { recursive: true });
+    writeFileSync(join(fakePluginRoot, "scripts", "indexer.js"), "process.exit(0);\n");
+
     // Use a real fixture file — hook exits early if transcript doesn't exist
     const transcriptPath = join(PLUGIN_ROOT, "tests", "fixtures", "sample-transcript.jsonl");
     const input = JSON.stringify({
@@ -165,19 +172,14 @@ describe("session-end.sh hook script", () => {
       cwd: "/test",
     });
 
-    try {
-      // CLAUDE_PLUGIN_ROOT set to nonexistent path so node fails fast (no model download),
-      // but bash's >> redirect still creates the log file in the custom dir
-      execFileSync("bash", [scriptPath], {
-        input,
-        encoding: "utf-8",
-        env: { ...process.env, CLAUDE_PLUGIN_ROOT: "/nonexistent", ENGRAM_DIR: customDir },
-        timeout: 5000,
-      });
-    } catch {
-      // node failing is expected with a nonexistent CLAUDE_PLUGIN_ROOT
-    }
+    execFileSync("bash", [scriptPath], {
+      input,
+      encoding: "utf-8",
+      env: { ...process.env, CLAUDE_PLUGIN_ROOT: fakePluginRoot, ENGRAM_DIR: customDir },
+      timeout: 5000,
+    });
 
+    // Log file should exist in the custom dir (created by bash's >> redirect)
     expect(existsSync(join(customDir, "indexer.log"))).toBe(true);
     rmSync(customDir, { recursive: true, force: true });
   });

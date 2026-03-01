@@ -64,4 +64,10 @@ describe("runCLI", () => {
     await runCLI("recall", ["test query"], {}); // no limit in flags
     expect(runSearch).toHaveBeenCalledWith("test query", 5);
   });
+
+  it("recall falls back to limit 5 when --limit is non-numeric", async () => {
+    vi.mocked(runSearch).mockResolvedValueOnce(undefined);
+    await runCLI("recall", ["test query"], { limit: "abc" }); // parseInt("abc") → NaN → || 5
+    expect(runSearch).toHaveBeenCalledWith("test query", 5);
+  });
 });

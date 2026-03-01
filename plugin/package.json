@@ -1,6 +1,6 @@
 {
   "name": "engram",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Memory for Claude Code. Find any session by meaning.",
   "keywords": [
     "claude-code",
@@ -13,25 +13,33 @@
   "type": "module",
   "main": "./scripts/db.js",
   "bin": {
-    "engram": "./bin/engram.js"
+    "engram": "./dist/engram.js"
   },
   "scripts": {
-    "recall": "node bin/engram.js recall",
-    "index": "node bin/engram.js index",
-    "stats": "node bin/engram.js stats",
+    "build": "node esbuild.config.js",
+    "recall": "node dist/engram.js recall",
+    "index": "node dist/engram.js index",
+    "stats": "node dist/engram.js stats",
     "test": "vitest run",
     "test:unit": "vitest run tests/unit",
-    "test:integration": "vitest run tests/integration"
+    "test:integration": "vitest run tests/integration",
+    "install:debug": "node scripts/install.js --flavor debug",
+    "install:release": "node scripts/install.js --flavor release",
+    "uninstall": "node scripts/install.js --uninstall",
+    "plugin:status": "node scripts/install.js --status"
   },
   "dependencies": {
     "@huggingface/transformers": "^3.0.0",
     "better-sqlite3": "^9.4.3",
+    "ink": "^5.0.0",
+    "react": "^18.0.0",
     "sqlite-vec": "^0.1.7-alpha.10"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.8",
     "@types/node": "^20.0.0",
     "@vitest/coverage-v8": "^3.2.4",
+    "esbuild": "^0.25.0",
     "typescript": "^5.0.0",
     "vitest": "^3.0.0"
   },

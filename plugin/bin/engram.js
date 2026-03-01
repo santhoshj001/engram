@@ -11,6 +11,8 @@ import { fileURLToPath } from "url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
+const MAX_SEARCH_LIMIT = 100;
+
 export async function runCLI(command, positionals, flags) {
   switch (command) {
     case "recall": {
@@ -20,7 +22,17 @@ export async function runCLI(command, positionals, flags) {
         process.exit(1);
       }
       const { runSearch } = await import(join(__dirname, "../scripts/search.js"));
-      await runSearch(query, parseInt(flags.limit ?? "5"));
+      const limit = Math.min(Math.max(1, parseInt(flags.limit ?? "5") || 5), MAX_SEARCH_LIMIT);
+      const searchResult = await runSearch(query, limit);
+      // searchResult may be undefined if mocked; extract results if present
+      const results = searchResult?.results ?? [];
+      if (results.length === 0) {
+        console.log(`\n  No sessions found matching: "${query}"\n`);
+      } else {
+        results.forEach((r, i) => {
+          console.log(`\n  ${i + 1}. ${r.title ?? r.id}`);
+        });
+      }
       break;
     }
 

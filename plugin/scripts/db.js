@@ -84,12 +84,16 @@ export function insertSession({ id, cwd, title, summary, tags, turnCount, transc
 
 export function insertEmbedding(sessionId, embedding) {
   const db = getDB();
-  const txn = db.transaction(() => {
-    db.prepare("DELETE FROM vec_sessions WHERE session_id = ?").run(sessionId);
-    db.prepare("INSERT INTO vec_sessions(session_id, embedding) VALUES (?, ?)")
-      .run(sessionId, new Float32Array(embedding));
-  });
-  txn();
+  try {
+    db.transaction(() => {
+      db.prepare("DELETE FROM vec_sessions WHERE session_id = ?").run(sessionId);
+      db.prepare("INSERT INTO vec_sessions(session_id, embedding) VALUES (?, ?)")
+        .run(sessionId, new Float32Array(embedding));
+    })();
+  } catch (err) {
+    console.error(`[engram] Failed to store embedding for ${sessionId}:`, err.message);
+    throw err;
+  }
 }
 
 export function searchSessions(queryEmbedding, limit = 5) {
@@ -112,8 +116,12 @@ export function searchSessions(queryEmbedding, limit = 5) {
       WHERE v.embedding MATCH ? AND v.k = ?
       ORDER BY v.distance
     `).all(new Float32Array(queryEmbedding), limit);
-  } catch {
-    // sqlite-vec throws when k > number of indexed rows; return empty instead
+  } catch (err) {
+    // sqlite-vec throws when k > number of indexed rows — return empty for that case.
+    // For other errors (corruption, permission issues), log so the user can investigate.
+    if (!err.message?.includes("no results")) {
+      console.error("[engram] Search error:", err.message);
+    }
     return [];
   }
 }

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "engram-local",
+  "description": "Local development marketplace for Engram",
+  "owner": {
+    "name": "Santhosh J",
+    "email": "santhoshj296@gmail.com"
+  },
+  "plugins": [
+    {
+      "name": "engram",
+      "description": "Memory for Claude Code. Semantic search over past sessions — find any conversation by meaning.",
+      "version": "0.1.0",
+      "author": {
+        "name": "Santhosh J",
+        "email": "santhoshj296@gmail.com"
+      },
+      "source": "./"
+    }
+  ]
+}

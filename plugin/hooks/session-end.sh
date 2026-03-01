@@ -23,8 +23,24 @@ if [ ! -f "$TRANSCRIPT_PATH" ]; then
   exit 0
 fi
 
-# Ensure log directory exists (respects ENGRAM_DIR override if set)
-LOG_DIR="${ENGRAM_DIR:-$HOME/.engram}"
+# Validate CLAUDE_PLUGIN_ROOT is set and points to a real directory
+if [ -z "${CLAUDE_PLUGIN_ROOT}" ] || [ ! -d "${CLAUDE_PLUGIN_ROOT}" ]; then
+  exit 0
+fi
+
+# Auto-detect build flavor from install path.
+# Debug builds live at .../engram-local/engram/debug (symlinked from source).
+# Release builds live at .../engram-local/engram/release.
+# If ENGRAM_DIR is already set externally, that takes precedence.
+if [ -z "${ENGRAM_DIR}" ]; then
+  if echo "${CLAUDE_PLUGIN_ROOT}" | grep -q "/engram-local/engram/debug"; then
+    export ENGRAM_DIR="${HOME}/.engram-debug"
+  else
+    export ENGRAM_DIR="${HOME}/.engram"
+  fi
+fi
+
+LOG_DIR="${ENGRAM_DIR}"
 mkdir -p "$LOG_DIR"
 
 # Run indexer — hook is already async, no need for &

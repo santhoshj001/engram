@@ -12,14 +12,14 @@ const TEST_DIR = join(tmpdir(), `engram-test-idx-${Date.now()}-${Math.random().t
 mkdirSync(TEST_DIR, { recursive: true });
 process.env.ENGRAM_DIR = TEST_DIR;
 
-// We need to mock execFileSync (claude -p) and the embedder before importing indexer
+// We need to mock execFile (claude -p) and the embedder before importing indexer
 vi.mock("child_process", () => ({
-  execFileSync: vi.fn(() =>
-    JSON.stringify({
+  execFile: vi.fn((file, args, opts, cb) =>
+    cb(null, JSON.stringify({
       title: "Redis Caching Setup",
       summary: "Discussed setting up Redis caching for an Express app with connection pooling.",
       tags: ["redis", "caching", "express"],
-    })
+    }))
   ),
 }));
 
@@ -36,7 +36,7 @@ vi.mock("@huggingface/transformers", () => ({
 // Note: runIndexAll is the exported alias for indexAll
 const { indexSession, runIndexAll } = await import("../../scripts/indexer.js");
 const { isIndexed, getDB } = await import("../../scripts/db.js");
-const { execFileSync } = await import("child_process");
+const { execFile } = await import("child_process");
 
 afterAll(() => {
   try {
@@ -192,10 +192,10 @@ describe("indexAll (runIndexAll)", () => {
 });
 
 describe("generateSummary fallback", () => {
-  it("returns first-line title when execFileSync throws", async () => {
-    // Make execFileSync throw for this test
-    execFileSync.mockImplementationOnce(() => {
-      throw new Error("claude not found");
+  it("returns first-line title when execFile throws", async () => {
+    // Make execFile call back with an error for this test
+    execFile.mockImplementationOnce((file, args, opts, cb) => {
+      cb(new Error("claude not found"), "", "");
     });
 
     const sessionId = "fallback-test";

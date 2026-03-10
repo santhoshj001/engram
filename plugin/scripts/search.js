@@ -2,24 +2,9 @@
 // Searches indexed Claude Code sessions by semantic similarity.
 // Called by `engram recall "..."` or the /engram:find skill.
 
+import { existsSync } from "fs";
 import { searchSessions, getStats } from "./db.js";
-
-// ─── Embedder ────────────────────────────────────────────────────────────────
-
-let _embedder = null;
-
-async function getEmbedder() {
-  if (_embedder) return _embedder;
-  const { pipeline } = await import("@huggingface/transformers");
-  _embedder = await pipeline("feature-extraction", "Xenova/gte-base", { dtype: "fp32" });
-  return _embedder;
-}
-
-async function generateEmbedding(text) {
-  const embedder = await getEmbedder();
-  const output = await embedder(text, { pooling: "mean", normalize: true });
-  return Array.from(output.data);
-}
+import { generateEmbedding } from "./embedder.js";
 
 // ─── Formatting ──────────────────────────────────────────────────────────────
 
@@ -45,9 +30,9 @@ function formatScore(distance) {
 
 export { formatRelativeDate, formatScore };
 
-export async function runSearch(query, limit = 5) {
+export async function runSearch(query, limit = 5, { afterTimestamp } = {}) {
   const embedding = await generateEmbedding(query);
-  const results = searchSessions(embedding, limit);
+  const results = searchSessions(embedding, limit, { afterTimestamp });
   return { results, query };
 }
 
@@ -56,11 +41,14 @@ export async function runSearch(query, limit = 5) {
 const _isDirectRun = process.argv[1]?.endsWith("search.js");
 if (_isDirectRun) {
   const { parseArgs } = await import("util");
-  const { values: args } = parseArgs({
+  const { values: args, positionals } = parseArgs({
+    allowPositionals: true,
     options: {
       "query": { type: "string" },
       "limit": { type: "string", default: "5" },
       "stats": { type: "boolean", default: false },
+      "json": { type: "boolean", default: false },
+      "markdown": { type: "boolean", default: false },
     }
   });
 
@@ -73,12 +61,57 @@ if (_isDirectRun) {
     process.exit(0);
   }
 
-  if (args.query) {
-    const { results, query } = await runSearch(args.query, parseInt(args.limit));
-    if (results.length === 0) {
+  // Support both --query "text" and bare positionals (from skill ! commands)
+  const query = args.query || positionals.join(" ");
+
+  if (query) {
+    const { results } = await runSearch(query, parseInt(args.limit));
+    if (args.markdown) {
+      // Markdown output for Claude Code command rendering
+      if (results.length === 0) {
+        console.log(`No sessions found matching "${query}".`);
+      } else {
+        console.log(`## ${results.length} sessions matched "${query}"\n`);
+        for (let i = 0; i < results.length; i++) {
+          const r = results[i];
+          const when = formatRelativeDate(r.indexed_at);
+          const tags = r.tags ? JSON.parse(r.tags) : [];
+          const tagStr = tags.length > 0 ? tags.slice(0, 4).map(t => `\`${t}\``).join(' ') : '';
+          console.log(`### ${i + 1}. ${r.title || '(untitled)'}`);
+          console.log(`${r.summary || ''}`);
+          console.log(`> ${when} · ${r.turn_count} turns ${tagStr}`);
+          console.log(`> Resume: \`claude --resume ${r.id}\``);
+          console.log();
+        }
+      }
+    } else if (args.json) {
+      // JSON output for programmatic use
+      const output = results.map(r => ({
+        id: r.id,
+        title: r.title,
+        summary: r.summary,
+        cwd: r.cwd,
+        tags: r.tags ? JSON.parse(r.tags) : [],
+        turn_count: r.turn_count,
+        date: formatRelativeDate(r.indexed_at),
+        score: formatScore(r.distance),
+        resumable: !!(r.transcript_path && existsSync(r.transcript_path)),
+      }));
+      console.log(JSON.stringify({ query, results: output }, null, 2));
+    } else if (results.length === 0) {
       console.log(`\n  No sessions found matching: "${query}"\n`);
     } else {
       console.log(`\n  Found ${results.length} result(s) for: "${query}"\n`);
+      for (const r of results) {
+        const score = formatScore(r.distance);
+        const when = formatRelativeDate(r.indexed_at);
+        const tags = r.tags ? JSON.parse(r.tags).join(", ") : "";
+        console.log(`  [${score}%] ${r.title}`);
+        console.log(`       ${r.summary}`);
+        console.log(`       ${r.cwd} · ${when}${tags ? ` · ${tags}` : ""}`);
+        console.log(`       claude --resume ${r.id}`);
+        console.log();
+      }
     }
   }
 }

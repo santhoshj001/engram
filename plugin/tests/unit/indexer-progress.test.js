@@ -15,12 +15,12 @@ vi.mock("../../scripts/db.js", () => ({
 }));
 
 vi.mock("child_process", () => ({
-  execFileSync: vi.fn(() =>
-    JSON.stringify({
+  execFile: vi.fn((file, args, opts, cb) =>
+    cb(null, JSON.stringify({
       title: "Test Session",
       summary: "A test session.",
       tags: ["test"],
-    })
+    }))
   ),
 }));
 

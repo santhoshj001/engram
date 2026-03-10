@@ -14,12 +14,12 @@ process.env.ENGRAM_DIR = TEST_DIR;
 
 // Mock claude -p
 vi.mock("child_process", () => ({
-  execFileSync: vi.fn(() =>
-    JSON.stringify({
+  execFile: vi.fn((file, args, opts, cb) =>
+    cb(null, JSON.stringify({
       title: "Redis Caching Setup",
       summary: "Setting up Redis caching for Express with connection pooling and TTL.",
       tags: ["redis", "caching", "express"],
-    })
+    }))
   ),
 }));
 

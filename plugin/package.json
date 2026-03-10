@@ -11,7 +11,7 @@
   ],
   "license": "MIT",
   "type": "module",
-  "main": "./scripts/db.js",
+  "main": "./dist/engram.js",
   "bin": {
     "engram": "./dist/engram.js"
   },

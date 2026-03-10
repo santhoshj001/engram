@@ -6,8 +6,12 @@
 import { readFileSync, existsSync, readdirSync, statSync } from "fs";
 import { join } from "path";
 import { homedir } from "os";
-import { execFileSync } from "child_process";
+import { execFile } from "child_process";
+import { promisify } from "util";
 import { isIndexed, insertSession, insertEmbedding } from "./db.js";
+import { generateEmbedding } from "./embedder.js";
+
+const execFileAsync = promisify(execFile);
 
 // ─── JSONL Parser ────────────────────────────────────────────────────────────
 
@@ -86,8 +90,7 @@ function buildDigest(turns) {
 // ─── Summariser (claude -p) ─────────────────────────────────────────────────
 
 async function generateSummary(digest) {
-  try {
-    const prompt = `Given this Claude Code session transcript digest, respond ONLY with a JSON object (no markdown, no extra text):
+  const prompt = `Given this Claude Code session transcript digest, respond ONLY with a JSON object (no markdown, no extra text):
 
 ${digest}
 
@@ -100,38 +103,28 @@ JSON format:
 
 Tags should be specific technologies, topics, or decisions (e.g. "redis", "caching", "architecture", "auth", "postgresql").`;
 
-    const output = execFileSync("claude", ["-p", "--model", "haiku", prompt], {
+  try {
+    const result = await execFileAsync("claude", ["-p", "--model", "haiku", prompt], {
       encoding: "utf-8",
       timeout: 30000
     });
-    const cleaned = output.replace(/```json|```/g, "").trim();
+    // promisify(execFile) resolves with { stdout, stderr } via the custom symbol on
+    // the real execFile, but falls back to a plain string when the custom symbol is absent.
+    const stdout = typeof result === "string" ? result : result.stdout;
+    const cleaned = stdout.replace(/```json|```/g, "").trim();
     if (!cleaned.startsWith("{")) throw new Error("Response is not JSON");
     return JSON.parse(cleaned);
   } catch (err) {
-    console.warn("[engram] Summarization failed, using fallback title:", err.message);
+    const msg = err.code === "ENOENT"
+      ? "claude binary not found in PATH — install Claude Code and ensure it is on your PATH"
+      : err.message;
+    console.warn("[engram] Summarization failed, using fallback title:", msg);
     return {
       title: digest.split("\n")[0].replace("User: ", "").slice(0, 80),
       summary: digest.slice(0, 200),
       tags: []
     };
   }
-}
-
-// ─── Embedder (@huggingface/transformers) ─────────────────────────────────────
-
-let _embedder = null;
-
-async function getEmbedder() {
-  if (_embedder) return _embedder;
-  const { pipeline } = await import("@huggingface/transformers");
-  _embedder = await pipeline("feature-extraction", "Xenova/gte-base", { dtype: "fp32" });
-  return _embedder;
-}
-
-async function generateEmbedding(text) {
-  const embedder = await getEmbedder();
-  const output = await embedder(text, { pooling: "mean", normalize: true });
-  return Array.from(output.data);
 }
 
 // ─── Index a Single Session ──────────────────────────────────────────────────
@@ -185,6 +178,7 @@ async function indexSession(sessionId, transcriptPath, cwd, { force = false, onP
  * Falls back to using the directory name as-is (with leading slash).
  */
 function resolveCwd(projectsDir, projectDir) {
+  // Prefer sessions-index.json which stores the real CWD written by Claude Code.
   const indexPath = join(projectsDir, projectDir, "sessions-index.json");
   if (existsSync(indexPath)) {
     try {
@@ -194,8 +188,10 @@ function resolveCwd(projectsDir, projectDir) {
       // fall through
     }
   }
-  // Directory name is the path with - as separator, but dashes in real paths
-  // make this ambiguous. Use as-is rather than corrupting with replace(/-/g, "/").
+  // The directory name encodes the path with '/' replaced by '-', but literal
+  // hyphens in real paths are indistinguishable from path separators, so naive
+  // decoding produces wrong results (e.g. /Users/my-name -> /Users/my/name).
+  // Return the raw encoded name as a best-effort fallback.
   return projectDir;
 }
 

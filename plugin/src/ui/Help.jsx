@@ -47,14 +47,14 @@ export default function Help() {
           <Text dimColor>    Show this help message.</Text>
         </Box>
 
-        {/* Skill section */}
+        {/* Command section */}
         <Box marginTop={1} flexDirection="column">
-          <Text bold>Skill</Text>
+          <Text bold>Command</Text>
           <Box marginTop={0}>
             <Text bold color="cyan">  /engram:find </Text>
             <Text dimColor>&lt;query&gt;</Text>
           </Box>
-          <Text dimColor>    Use the Claude Code skill to search sessions inline.</Text>
+          <Text dimColor>    Use the slash command to search sessions interactively.</Text>
           <Text dimColor>    {'Example: '}<Text>/engram:find "laptop setup"</Text></Text>
         </Box>
       </Box>

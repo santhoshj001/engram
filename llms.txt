@@ -21,7 +21,7 @@ Engram is a Claude Code plugin. It hooks into SessionEnd to auto-index transcrip
 - [plugin/scripts/search.js](https://github.com/anthropics/engram/blob/main/plugin/scripts/search.js): KNN search and result formatter
 - [plugin/bin/engram.js](https://github.com/anthropics/engram/blob/main/plugin/bin/engram.js): CLI entry point (recall, index, stats)
 - [plugin/hooks/session-end.sh](https://github.com/anthropics/engram/blob/main/plugin/hooks/session-end.sh): SessionEnd hook script
-- [plugin/skills/find/SKILL.md](https://github.com/anthropics/engram/blob/main/plugin/skills/find/SKILL.md): /engram:find skill definition
+- [plugin/commands/find.md](https://github.com/anthropics/engram/blob/main/plugin/commands/find.md): /engram:find slash command definition
 
 ## Optional
 

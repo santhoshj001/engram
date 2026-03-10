@@ -54,7 +54,7 @@ node bin/engram.js recall "caching strategy"
 claude --resume <session-id>
 ```
 
-**Inside Claude Code**, use the skill directly:
+**Inside Claude Code**, use the slash command:
 ```
 /engram:find "the authentication discussion"
 ```
@@ -115,7 +115,7 @@ plugin/
   hooks/
     hooks.json                  SessionEnd hook config
     session-end.sh              Hook script (receives JSON via stdin)
-  skills/find/SKILL.md          /engram:find slash command
+  commands/find.md              /engram:find slash command
   tests/                        Unit, integration, plugin validation tests
 ```
 
@@ -124,13 +124,15 @@ plugin/
 ```bash
 cd plugin
 npm install
-npm test                        # 90 tests across 10 files
+npm test                        # 98 tests across 11 files
 npm run test:unit               # pure logic tests
 npm run test:integration        # real SQLite DB in temp dir
 npx vitest run --coverage       # coverage report (84% overall)
 ```
 
-No build step. Pure ES6 modules.
+```bash
+npm run build                   # compile Ink/React TUI → dist/engram.js (required)
+```
 
 ## Tech Stack
 

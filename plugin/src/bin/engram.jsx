@@ -15,6 +15,7 @@ import { EventEmitter } from 'events';
 import { parseArgs } from 'util';
 
 import SearchResults from '../ui/SearchResults.jsx';
+import StaticResults from '../ui/StaticResults.jsx';
 import IndexerProgress from '../ui/IndexerProgress.jsx';
 import Stats from '../ui/Stats.jsx';
 import Help from '../ui/Help.jsx';
@@ -24,8 +25,9 @@ const MAX_SEARCH_LIMIT = 100;
 const { positionals, values: flags } = parseArgs({
   allowPositionals: true,
   options: {
-    all:   { type: 'boolean', default: false },
-    limit: { type: 'string',  default: '5' },
+    all:    { type: 'boolean', default: false },
+    static: { type: 'boolean', default: false },
+    limit:  { type: 'string',  default: '10' },
   },
   strict: false,
 });
@@ -43,8 +45,32 @@ switch (command) {
     const { runSearch } = await import('../../scripts/search.js');
     const limit = Math.min(Math.max(1, parseInt(flags.limit ?? '5') || 5), MAX_SEARCH_LIMIT);
     const { results, query } = await runSearch(queryString, limit);
-    const { waitUntilExit } = render(<SearchResults results={results} query={query} />);
-    await waitUntilExit();
+
+    if (flags.static) {
+      // Static render: show results once and exit (no TTY input needed)
+      const { unmount } = render(<StaticResults results={results} query={query} />);
+      unmount();
+    } else {
+      // Interactive mode: full TUI with navigation
+      const { waitUntilExit, unmount } = render(
+        <SearchResults
+          initialResults={results}
+          initialQuery={query}
+          onSearch={async (q, afterTimestamp) => {
+            const res = await runSearch(q, limit, { afterTimestamp });
+            return res.results;
+          }}
+          onSelect={(result) => {
+            unmount();
+            console.log(`\nTo resume this session:\n  claude --resume ${result.id}\n`);
+          }}
+          onQuit={() => {
+            unmount();
+          }}
+        />
+      );
+      await waitUntilExit();
+    }
     break;
   }
 

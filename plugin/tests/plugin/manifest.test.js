@@ -67,8 +67,8 @@ describe("plugin directory structure", () => {
     }
   });
 
-  it("skills/ directory exists at plugin root", () => {
-    expect(existsSync(join(PLUGIN_ROOT, "skills"))).toBe(true);
+  it("commands/ directory exists at plugin root", () => {
+    expect(existsSync(join(PLUGIN_ROOT, "commands"))).toBe(true);
   });
 
   it("hooks/ directory exists at plugin root", () => {

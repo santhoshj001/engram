@@ -26,6 +26,12 @@ export default function IndexerProgress({ emitter }) {
           { key: `${event.sessionId}-${Date.now()}`, type: 'skipped', sessionId: event.sessionId },
         ]);
         setCurrentItem(null);
+      } else if (event.type === 'error') {
+        setCompletedItems((prev) => [
+          ...prev,
+          { key: `${event.sessionId}-${Date.now()}`, type: 'error', sessionId: event.sessionId, error: event.error },
+        ]);
+        setCurrentItem(null);
       } else if (event.type === 'indexing') {
         setCurrentItem(event.sessionId);
       } else if (event.type === 'done') {
@@ -59,6 +65,12 @@ export default function IndexerProgress({ emitter }) {
                 <Text color="green">{'  ✓ '}</Text>
                 <Text dimColor>{item.sessionId}</Text>
                 {item.title ? <Text>{`  ${item.title}`}</Text> : null}
+              </Text>
+            ) : item.type === 'error' ? (
+              <Text>
+                <Text color="red">{'  ✗ '}</Text>
+                <Text dimColor>{item.sessionId}</Text>
+                <Text color="red">{`  ${item.error}`}</Text>
               </Text>
             ) : (
               <Text>

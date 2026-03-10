@@ -10,7 +10,7 @@
     {
       "name": "engram",
       "description": "Memory for Claude Code. Semantic search over past sessions — find any conversation by meaning.",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "author": {
         "name": "Santhosh J",
         "email": "santhoshj296@gmail.com"

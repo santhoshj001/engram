@@ -2,7 +2,7 @@
 
 ## Phase 1: Get It Working — Complete
 
-End-to-end flow works: session ends, hook fires, transcript indexed, `engram recall` returns results. Validated manually and with 90 automated tests (84% coverage).
+End-to-end flow works: session ends, hook fires, transcript indexed, `engram recall` returns results. Validated manually and with 98 automated tests (84% coverage).
 
 ## Phase 2: Ship It — In Progress
 
@@ -14,10 +14,10 @@ End-to-end flow works: session ends, hook fires, transcript indexed, `engram rec
 - [x] LICENSE file
 - [x] .gitignore
 - [x] llms.txt for AI discoverability
+- [x] Ink/React TUI for search, index, stats, and help
 
 ## Phase 3: Polish
 
-- Interactive TUI for search results
 - `--since` and `--project` filters
 - FTS5 hybrid search (keyword + semantic)
 - Config file for power users

@@ -1,9 +1,10 @@
 // src/ui/ResultCard.jsx
-// Individual session result card with score bar, colored tags, and metadata.
+// Individual session result card with colored tags and metadata.
+// Supports isSelected prop for interactive navigation highlighting.
 
 import React from 'react';
 import { Box, Text } from 'ink';
-import { formatScore, formatRelativeDate } from '../../scripts/search.js';
+import { formatRelativeDate } from '../../scripts/search.js';
 
 // 6-color palette matching the reference design:
 // cyan (#00ccff), green (#00e87a), amber (#ffb700→yellow),
@@ -16,30 +17,13 @@ function tagColor(tag) {
   return TAG_COLORS[h % TAG_COLORS.length];
 }
 
-// Score thresholds from reference design:
-// >90% → green, >75% → cyan, >60% → yellow/amber, else → gray
-function scoreColor(score) {
-  if (score >= 90) return 'green';
-  if (score >= 75) return 'cyan';
-  if (score >= 60) return 'yellow';
-  return 'gray';
-}
-
-function ScoreBar({ score }) {
-  const TOTAL = 12;
-  const filled = Math.round((score / 100) * TOTAL);
-  const empty = TOTAL - filled;
-  const color = scoreColor(score);
-  return <Text bold color={color}>{'█'.repeat(filled)}{'░'.repeat(empty)} {score}%</Text>;
-}
-
-export default function ResultCard({ result, index }) {
-  const score = formatScore(result.distance);
+export default function ResultCard({ result, index, isSelected = false }) {
   const date = formatRelativeDate(result.indexed_at);
-  const sessId = 'sess_' + result.id.slice(0, 8);
   const isBest = index === 0;
-  // Border color: green for best match, then follows score tier (left accent bar equivalent)
-  const borderColor = isBest ? 'green' : scoreColor(score);
+  const dim = !isSelected;
+
+  // Border: selected gets bright cyan, others dark
+  const borderColor = isSelected ? 'cyan' : isBest ? '#555555' : '#333333';
 
   let parsedTags = [];
   try {
@@ -47,61 +31,63 @@ export default function ResultCard({ result, index }) {
   } catch {
     parsedTags = [];
   }
-  // Show max 5 tags, truncate long names — long names wrap at hyphens in Ink
+  // Show max 5 tags, truncate long names
   const visibleTags = parsedTags.slice(0, 5).map(t => t.length > 15 ? t.slice(0, 14) + '…' : t);
 
   return (
-    <Box
-      borderStyle="round"
-      borderColor={borderColor}
-      flexDirection="column"
-      marginBottom={1}
-      paddingLeft={1}
-      paddingRight={1}
-      width="100%"
-    >
-      {/* Row 1: session ID + BEST MATCH badge | score bar */}
-      <Box justifyContent="space-between">
-        <Box gap={1}>
-          <Text dimColor>{sessId}</Text>
-          {isBest && (
-            <Text backgroundColor="green" color="black" bold>{' ★ BEST MATCH '}</Text>
-          )}
-        </Box>
-        <ScoreBar score={score} />
+    <Box flexDirection="row" marginBottom={1}>
+      {/* Selection indicator — left gutter */}
+      <Box width={2} flexShrink={0}>
+        <Text color="cyan" bold>{isSelected ? '▸ ' : '  '}</Text>
       </Box>
 
-      {/* Row 2: title (bold+underline) | date (dim) */}
-      <Box justifyContent="space-between">
-        <Text bold underline color="white" wrap="truncate">{result.title || '(untitled)'}</Text>
-        <Text dimColor>{'  '}{date}</Text>
-      </Box>
-
-      {/* Row 3: summary — dimmed, wraps naturally */}
-      {result.summary ? (
-        <Text dimColor>{result.summary}</Text>
-      ) : null}
-
-      {/* Row 4: tags — colored text chips, single line */}
-      {visibleTags.length > 0 && (
-        <Box gap={1} marginTop={1} overflowX="hidden">
-          {visibleTags.map((tag) => {
-            const color = tagColor(tag);
-            return (
-              <Text key={tag} color={color}>{`#${tag}`}</Text>
-            );
-          })}
+      {/* Card body */}
+      <Box
+        borderStyle="round"
+        borderColor={borderColor}
+        flexDirection="column"
+        paddingLeft={1}
+        paddingRight={1}
+        flexGrow={1}
+      >
+        {/* Row 1: title + BEST MATCH badge | date */}
+        <Box justifyContent="space-between">
+          <Box gap={1}>
+            <Text bold={isSelected} underline={isSelected} color={isSelected ? 'cyan' : 'white'} dimColor={dim} wrap="truncate">
+              {result.title || '(untitled)'}
+            </Text>
+            {isBest && (
+              <Text backgroundColor={isSelected ? 'green' : 'gray'} color="black" bold>{' ★ BEST MATCH '}</Text>
+            )}
+          </Box>
+          <Text dimColor>{date}</Text>
         </Box>
-      )}
 
-      {/* Row 5: turns (dim) | resume button (cyan border) */}
-      <Box justifyContent="space-between" marginTop={0}>
-        <Text dimColor>{result.turn_count} turns</Text>
-        {result.transcript_exists ? (
-          <Box borderStyle="round" borderColor="cyan" paddingLeft={1} paddingRight={1}>
-            <Text color="cyan">resume →</Text>
+        {/* Row 2: summary */}
+        {result.summary ? (
+          <Box marginTop={1}>
+            <Text dimColor={dim} color={isSelected ? 'white' : undefined}>{result.summary}</Text>
           </Box>
         ) : null}
+
+        {/* Row 3: tag chips | session ID + turns + action hint */}
+        <Box justifyContent="space-between" marginTop={1}>
+          <Box gap={1} overflowX="hidden">
+            {visibleTags.map((tag) => {
+              const color = dim ? 'gray' : tagColor(tag);
+              return (
+                <Text key={tag} color={color}>{'['}{tag}{']'}</Text>
+              );
+            })}
+          </Box>
+          <Box gap={2}>
+            <Text dimColor>{result.id}</Text>
+            <Text dimColor>{result.turn_count} turns</Text>
+            {isSelected && result.transcript_exists ? (
+              <Text color="cyan" bold>{'Enter ↵'}</Text>
+            ) : null}
+          </Box>
+        </Box>
       </Box>
     </Box>
   );

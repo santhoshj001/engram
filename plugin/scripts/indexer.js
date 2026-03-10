@@ -8,7 +8,7 @@ import { join } from "path";
 import { homedir } from "os";
 import { execFile } from "child_process";
 import { promisify } from "util";
-import { isIndexed, insertSession, insertEmbedding } from "./db.js";
+import { isIndexed, upsertSessionWithEmbedding } from "./db.js";
 import { generateEmbedding } from "./embedder.js";
 
 const execFileAsync = promisify(execFile);
@@ -152,17 +152,16 @@ async function indexSession(sessionId, transcriptPath, cwd, { force = false, onP
   const embeddingText = `${title}. ${summary} ${tags.join(" ")}`;
   const embedding = await generateEmbedding(embeddingText);
 
-  insertSession({
+  upsertSessionWithEmbedding({
     id: sessionId,
     cwd,
     title,
     summary,
     tags,
     turnCount: turns.filter(t => t.role === "user").length,
-    transcriptPath
+    transcriptPath,
+    embedding,
   });
-
-  insertEmbedding(sessionId, embedding);
 
   if (onProgress) {
     onProgress({ type: "indexed", title, id: sessionId });

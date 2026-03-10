@@ -8,16 +8,21 @@ export async function getEmbedder() {
   if (_embedder) return _embedder;
   const { pipeline } = await import("@huggingface/transformers");
   const TIMEOUT_MS = 30_000;
+  let timeoutId;
   const timeout = new Promise((_, reject) =>
-    setTimeout(() => reject(new Error(
+    timeoutId = setTimeout(() => reject(new Error(
       "Embedder load timed out after 30s. The model may still be downloading (~600MB). Try again in a few minutes."
     )), TIMEOUT_MS)
   );
-  _embedder = await Promise.race([
-    pipeline("feature-extraction", "Xenova/gte-base", { dtype: "fp32" }),
-    timeout,
-  ]);
-  return _embedder;
+  try {
+    _embedder = await Promise.race([
+      pipeline("feature-extraction", "Xenova/gte-base", { dtype: "fp32" }),
+      timeout,
+    ]);
+    return _embedder;
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+  }
 }
 
 export async function generateEmbedding(text) {

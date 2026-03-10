@@ -6,7 +6,7 @@ import * as sqliteVec from "sqlite-vec";
 import Database from "better-sqlite3";
 import { homedir } from "os";
 import { join } from "path";
-import { mkdirSync } from "fs";
+import { existsSync, mkdirSync } from "fs";
 
 const ENGRAM_DIR = process.env.ENGRAM_DIR || join(homedir(), ".engram");
 const DB_PATH = join(ENGRAM_DIR, "index.db");
@@ -60,16 +60,21 @@ export function getDB() {
 
 export function isIndexed(sessionId) {
   const db = getDB();
-  const row = db.prepare("SELECT 1 FROM sessions WHERE id = ?").get(sessionId);
-  return !!row;
+  const sessionRow = db.prepare("SELECT 1 FROM sessions WHERE id = ?").get(sessionId);
+  if (!sessionRow) return false;
+
+  const embeddingRow = db.prepare("SELECT 1 FROM vec_sessions WHERE session_id = ? LIMIT 1").get(sessionId);
+  return !!embeddingRow;
 }
 
 export function insertSession({ id, cwd, title, summary, tags, turnCount, transcriptPath }) {
   const db = getDB();
+  const transcriptExists = Number(!!(transcriptPath && existsSync(transcriptPath)));
+
   db.prepare(`
     INSERT OR REPLACE INTO sessions
-      (id, cwd, title, summary, tags, turn_count, indexed_at, transcript_path)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      (id, cwd, title, summary, tags, turn_count, indexed_at, transcript_path, transcript_exists)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     id,
     cwd,
@@ -78,7 +83,8 @@ export function insertSession({ id, cwd, title, summary, tags, turnCount, transc
     JSON.stringify(tags),
     turnCount,
     Math.floor(Date.now() / 1000),
-    transcriptPath
+    transcriptPath,
+    transcriptExists
   );
 }
 
@@ -96,33 +102,99 @@ export function insertEmbedding(sessionId, embedding) {
   }
 }
 
-export function searchSessions(queryEmbedding, limit = 5) {
+export function upsertSessionWithEmbedding({
+  id,
+  cwd,
+  title,
+  summary,
+  tags,
+  turnCount,
+  transcriptPath,
+  embedding,
+}) {
   const db = getDB();
+  const transcriptExists = Number(!!(transcriptPath && existsSync(transcriptPath)));
+
   try {
-    return db.prepare(`
-      SELECT
-        s.id,
-        s.cwd,
-        s.title,
-        s.summary,
-        s.tags,
-        s.turn_count,
-        s.indexed_at,
-        s.transcript_path,
-        s.transcript_exists,
-        v.distance
-      FROM vec_sessions v
-      JOIN sessions s ON s.id = v.session_id
-      WHERE v.embedding MATCH ? AND v.k = ?
-      ORDER BY v.distance
-    `).all(new Float32Array(queryEmbedding), limit);
+    db.transaction(() => {
+      db.prepare(`
+        INSERT OR REPLACE INTO sessions
+          (id, cwd, title, summary, tags, turn_count, indexed_at, transcript_path, transcript_exists)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        id,
+        cwd,
+        title,
+        summary,
+        JSON.stringify(tags),
+        turnCount,
+        Math.floor(Date.now() / 1000),
+        transcriptPath,
+        transcriptExists
+      );
+
+      db.prepare("DELETE FROM vec_sessions WHERE session_id = ?").run(id);
+      db.prepare("INSERT INTO vec_sessions(session_id, embedding) VALUES (?, ?)")
+        .run(id, new Float32Array(embedding));
+    })();
+  } catch (err) {
+    console.error(`[engram] Failed to store indexed session ${id}:`, err.message);
+    throw err;
+  }
+}
+
+export function searchSessions(queryEmbedding, limit = 5, { afterTimestamp } = {}) {
+  const db = getDB();
+  const queryRows = (fetchLimit) => db.prepare(`
+    SELECT
+      s.id,
+      s.cwd,
+      s.title,
+      s.summary,
+      s.tags,
+      s.turn_count,
+      s.indexed_at,
+      s.transcript_path,
+      s.transcript_exists,
+      v.distance
+    FROM vec_sessions v
+    JOIN sessions s ON s.id = v.session_id
+    WHERE v.embedding MATCH ? AND v.k = ?
+    ORDER BY v.distance
+  `).all(new Float32Array(queryEmbedding), fetchLimit);
+
+  try {
+    let rows;
+
+    if (afterTimestamp) {
+      const { count: totalVectors } = db.prepare("SELECT COUNT(*) as count FROM vec_sessions").get();
+      if (totalVectors === 0) return [];
+
+      let fetchLimit = Math.min(Math.max(limit * 5, limit), totalVectors);
+      while (true) {
+        rows = queryRows(fetchLimit);
+        const filteredRows = rows.filter(r => r.indexed_at >= afterTimestamp);
+        if (filteredRows.length >= limit || fetchLimit >= totalVectors) {
+          rows = filteredRows;
+          break;
+        }
+        fetchLimit = Math.min(fetchLimit * 2, totalVectors);
+      }
+    } else {
+      rows = queryRows(limit);
+    }
+
+    return rows
+      .map(r => ({
+        ...r,
+        transcript_exists: Number(!!(r.transcript_path && existsSync(r.transcript_path))),
+      }))
+      .slice(0, limit);
   } catch (err) {
     // sqlite-vec throws when k > number of indexed rows — return empty for that case.
-    // For other errors (corruption, permission issues), log so the user can investigate.
-    if (!err.message?.includes("no results")) {
-      console.error("[engram] Search error:", err.message);
-    }
-    return [];
+    if (err.message?.includes("no results")) return [];
+    // Re-throw real errors (corruption, permission issues) so callers can surface them.
+    throw err;
   }
 }
 

@@ -9,7 +9,7 @@ mkdirSync(TEST_DIR, { recursive: true });
 process.env.ENGRAM_DIR = TEST_DIR;
 
 // Dynamic import after env is set — db.js reads ENGRAM_DIR at module load
-const { getDB, isIndexed, insertSession, insertEmbedding, searchSessions, getStats } =
+const { getDB, isIndexed, insertSession, insertEmbedding, upsertSessionWithEmbedding, searchSessions, getStats } =
   await import("../../scripts/db.js");
 
 const DIM = 768;
@@ -45,7 +45,7 @@ describe("schema", () => {
 });
 
 describe("insertSession + isIndexed", () => {
-  it("inserts a session and isIndexed returns true", () => {
+  it("does not treat metadata-only rows as indexed", () => {
     insertSession({
       id: "test-session-1",
       cwd: "/test/project",
@@ -55,7 +55,21 @@ describe("insertSession + isIndexed", () => {
       turnCount: 5,
       transcriptPath: "/tmp/test.jsonl",
     });
-    expect(isIndexed("test-session-1")).toBe(true);
+    expect(isIndexed("test-session-1")).toBe(false);
+  });
+
+  it("returns true once a session has both metadata and an embedding", () => {
+    insertSession({
+      id: "test-session-1-with-vector",
+      cwd: "/test/project",
+      title: "Test session",
+      summary: "A test",
+      tags: ["test"],
+      turnCount: 5,
+      transcriptPath: "/tmp/test.jsonl",
+    });
+    insertEmbedding("test-session-1-with-vector", randomEmbedding(1));
+    expect(isIndexed("test-session-1-with-vector")).toBe(true);
   });
 
   it("returns false for a session that doesn't exist", () => {
@@ -92,11 +106,25 @@ describe("insertSession upsert", () => {
 });
 
 describe("searchSessions with empty index", () => {
-  // This describe runs before insertEmbedding so vec_sessions is still empty.
-  // sqlite-vec throws when k > 0 and the table is empty; the try/catch returns [] instead.
-  it("returns empty array (not crash) when no sessions are embedded", () => {
-    const results = searchSessions(randomEmbedding(99), 5);
-    expect(results).toEqual([]);
+  it("returns empty array (not crash) when no sessions are embedded", async () => {
+    const emptyDir = join(tmpdir(), `engram-test-db-empty-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    const originalDir = process.env.ENGRAM_DIR;
+
+    mkdirSync(emptyDir, { recursive: true });
+    try {
+      vi.resetModules();
+      process.env.ENGRAM_DIR = emptyDir;
+
+      const { searchSessions: isolatedSearch, getDB: isolatedGetDB } = await import("../../scripts/db.js");
+      const results = isolatedSearch(randomEmbedding(99), 5);
+      expect(results).toEqual([]);
+
+      isolatedGetDB().close();
+    } finally {
+      process.env.ENGRAM_DIR = originalDir;
+      rmSync(emptyDir, { recursive: true, force: true });
+      vi.resetModules();
+    }
   });
 });
 
@@ -118,6 +146,27 @@ describe("insertEmbedding", () => {
     const id = "embed-session-1";
     expect(() => insertEmbedding(id, randomEmbedding(2))).not.toThrow();
     expect(() => insertEmbedding(id, randomEmbedding(3))).not.toThrow();
+  });
+});
+
+describe("upsertSessionWithEmbedding", () => {
+  it("rolls back the session row when embedding storage fails", () => {
+    const id = "atomic-failure";
+    expect(() => upsertSessionWithEmbedding({
+      id,
+      cwd: "/test",
+      title: "Broken session",
+      summary: "Should not persist",
+      tags: [],
+      turnCount: 1,
+      transcriptPath: "/tmp/broken.jsonl",
+      embedding: [0.1],
+    })).toThrow();
+
+    const db = getDB();
+    const row = db.prepare("SELECT id FROM sessions WHERE id = ?").get(id);
+    expect(row).toBeUndefined();
+    expect(isIndexed(id)).toBe(false);
   });
 });
 
@@ -160,6 +209,49 @@ describe("searchSessions", () => {
     expect(results2.length).toBe(2);
     const results1 = searchSessions(queryEmb, 1);
     expect(results1.length).toBe(1);
+  });
+
+  it("widens the KNN window until it finds date-filtered matches", () => {
+    const db = getDB();
+    const afterTimestamp = Math.floor(Date.now() / 1000) + 3600;
+    const oldTimestamp = afterTimestamp - 60;
+    const recentTimestamp = afterTimestamp + 60;
+
+    for (let i = 0; i < 6; i++) {
+      const id = `dated-old-${i}`;
+      const embedding = new Array(DIM).fill(0);
+      embedding[0] = 0.01 * (i + 1);
+      insertSession({
+        id,
+        cwd: "/test",
+        title: `Old result ${i}`,
+        summary: "Older but closer result",
+        tags: ["old"],
+        turnCount: 1,
+        transcriptPath: `/tmp/${id}.jsonl`,
+      });
+      insertEmbedding(id, embedding);
+      db.prepare("UPDATE sessions SET indexed_at = ? WHERE id = ?").run(oldTimestamp, id);
+    }
+
+    const recentEmbedding = new Array(DIM).fill(0);
+    recentEmbedding[0] = 0.5;
+    insertSession({
+      id: "dated-recent",
+      cwd: "/test",
+      title: "Recent result",
+      summary: "Recent but farther result",
+      tags: ["recent"],
+      turnCount: 1,
+      transcriptPath: "/tmp/dated-recent.jsonl",
+    });
+    insertEmbedding("dated-recent", recentEmbedding);
+    db.prepare("UPDATE sessions SET indexed_at = ? WHERE id = ?").run(recentTimestamp, "dated-recent");
+
+    const queryEmb = new Array(DIM).fill(0);
+    const results = searchSessions(queryEmb, 1, { afterTimestamp });
+    expect(results).toHaveLength(1);
+    expect(results[0].id).toBe("dated-recent");
   });
 
 });
